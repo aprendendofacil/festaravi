@@ -84,7 +84,9 @@
       const li = document.createElement('li');
       const idade = document.createElement('span'); idade.className = 'idade'; idade.textContent = c.idade;
       const txt = document.createElement('span'); txt.className = 'nome'; txt.textContent = c.nome;
-      const fam = document.createElement('span'); fam.className = 'familia'; fam.textContent = c.familia; txt.appendChild(fam);
+      if (c.familia && c.familia !== '—') {
+        const fam = document.createElement('span'); fam.className = 'familia'; fam.textContent = c.familia; txt.appendChild(fam);
+      }
       const del = document.createElement('button'); del.className = 'apagar'; del.textContent = 'Remover';
       del.setAttribute('aria-label', 'Remover ' + c.nome);
       let timer;
@@ -141,7 +143,7 @@
     $('atualizar').addEventListener('click', carregar);
 
     $('copiar').addEventListener('click', async () => {
-      const linha = (c) => `- ${c.nome} (${c.idade}) · ${c.familia}`;
+      const linha = (c) => `- ${c.nome} (${c.idade})` + (c.familia && c.familia !== '—' ? ` · ${c.familia}` : '');
       const g = dados.filter(c => !DB.pagante(c.idade)), p = dados.filter(c => DB.pagante(c.idade));
       const texto = `Festa do ${FESTA.aniversariante} · ${dados.length} confirmados\n\n` +
         `NÃO PAGANTES (${g.length})\n${g.map(linha).join('\n')}\n\nPAGANTES (${p.length})\n${p.map(linha).join('\n')}`;
