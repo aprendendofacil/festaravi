@@ -58,6 +58,26 @@
       return req('/rest/v1/convidados?select=*&order=nome.asc', {}, s.token);
     },
 
+    async editar(id, { nome, idade, familia }) {
+      const campos = { nome, idade, familia };
+      if (DEMO) {
+        const lista = demoList();
+        const atual = lista.find(c => c.id === id);
+        if (!atual) throw new Error('Convidado não encontrado. Atualize a lista.');
+        Object.assign(atual, campos);
+        store.set(DEMO_KEY, lista);
+        return;
+      }
+      const s = store.get(TOKEN_KEY);
+      if (!s?.token || Date.now() > s.expira)
+        throw Object.assign(new Error('Sessão expirada. Entre novamente.'), { status: 401 });
+      const linhas = await req('/rest/v1/convidados?id=eq.' + encodeURIComponent(id) + '&select=id', {
+        method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(campos)
+      }, s.token);
+      if (linhas?.length !== 1 || linhas[0].id !== id)
+        throw new Error('Alteração não confirmada. Atualize a lista e confira a permissão de edição no Supabase.');
+    },
+
     async apagar(id) {
       if (DEMO) { store.set(DEMO_KEY, demoList().filter(c => c.id !== id)); return; }
       const s = store.get(TOKEN_KEY);
