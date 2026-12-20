@@ -27,3 +27,11 @@ create policy "pais apagam" on public.convidados
 
 grant insert on public.convidados to anon;
 grant select, insert, delete on public.convidados to authenticated;
+
+-- Mesma conta autenticada dos pais que já pode consultar e remover convidados.
+grant update (nome, idade, familia) on public.convidados to authenticated;
+drop policy if exists "pais editam" on public.convidados;
+create policy "pais editam" on public.convidados
+  for update to authenticated
+  using ((select auth.uid()) is not null)
+  with check ((select auth.uid()) is not null);
