@@ -55,11 +55,11 @@
       if (DEMO) return demoList();
       const s = store.get(TOKEN_KEY);
       if (!s || !s.token || Date.now() > s.expira) { this.sair(); const e = new Error('Sessão expirada. Entre de novo.'); e.status = 401; throw e; }
-      return req('/rest/v1/convidados?select=*&order=nome.asc', {}, s.token);
+      return req('/rest/v1/convidados?select=id,nome,idade&order=nome.asc', {}, s.token);
     },
 
-    async editar(id, { nome, idade, familia }) {
-      const campos = { nome, idade, familia };
+    async editar(id, { nome, idade }) {
+      const campos = { nome, idade };
       if (DEMO) {
         const lista = demoList();
         const atual = lista.find(c => c.id === id);
