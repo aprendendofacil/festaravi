@@ -10,7 +10,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=edicao1"></script>
+  <style>
+    #editor { width: min(420px, 92vw); max-height: 90dvh; color: var(--texto); margin: auto; }
+    #editor::backdrop { background: rgba(20, 45, 80, .58); }
+    .opcoes { display: grid; justify-items: stretch; }
+    .editar { background: #e1f2ff; color: var(--azul-escuro); border: 0; border-radius: 10px; font: inherit; font-weight: 800; font-size: 14px; padding: 8px 12px; cursor: pointer; }
+    .editar:hover { background: var(--ceu); }
+  </style>
 </head>
 <body>
   <div class="cenario" aria-hidden="true">
@@ -41,6 +48,7 @@
           <h1>Festa do <span data-festa="aniversariante"></span></h1>
         </div>
         <div class="acoes">
+          <button class="btn azul" id="novo">+ Adicionar convidado</button>
           <button class="btn secundario" id="atualizar">Atualizar</button>
           <button class="btn secundario" id="copiar">Copiar lista</button>
           <button class="btn secundario" id="sair">Sair</button>
@@ -49,6 +57,8 @@
       <p class="aviso-demo" hidden>Modo demonstração: mostrando só o que foi confirmado neste navegador.</p>
       <p class="erro" id="erro-painel" role="alert" hidden></p>
 
+      <p class="dica">Se alguém aparece só como responsável, use “Adicionar convidado” uma vez para incluir essa pessoa na contagem.</p>
+      <p id="resultado" role="status" hidden></p>
       <div class="totais">
         <div class="total"><b id="t-total">0</b><span>convidados confirmados</span></div>
         <div class="total gratis"><b id="t-gratis">0</b><span>não pagantes</span></div>
@@ -73,6 +83,26 @@
       </div>
     </div>
   </main>
+
+  <dialog class="cartao" id="editor" aria-labelledby="titulo-editor">
+    <h2 id="titulo-editor">Editar convidado</h2>
+    <form id="form-editor">
+      <div><label for="nome-editor">Nome</label>
+        <input id="nome-editor" maxlength="80" required autofocus></div>
+      <div><label for="idade-editor">Idade em anos</label>
+        <input id="idade-editor" type="number" inputmode="numeric" min="0" max="120" step="1" required></div>
+      <div id="campo-familia">
+        <label for="familia-editor">Família ou responsável (opcional)</label>
+        <input id="familia-editor" maxlength="80">
+        <p class="dica">Para retirar essa informação só deste cadastro, apague o texto e salve.</p>
+      </div>
+      <p class="erro" id="erro-editor" role="alert" hidden></p>
+      <div class="acoes">
+        <button class="btn azul" id="salvar" type="submit">Salvar</button>
+        <button class="btn secundario" id="cancelar" type="button">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
 
   <script>
     const $ = (id) => document.getElementById(id);
@@ -100,9 +130,61 @@
         try { await DB.apagar(c.id); await carregar(); }
         catch (e) { erroPainel(e); del.disabled = false; del.textContent = 'Remover'; del.classList.remove('confirmar'); }
       });
-      li.append(idade, txt, del);
+      const editar = document.createElement('button');
+      editar.className = 'editar'; editar.textContent = 'Editar';
+      editar.setAttribute('aria-label', 'Editar ' + c.nome);
+      editar.addEventListener('click', () => abrirEditor(c));
+      const opcoes = document.createElement('div');
+      opcoes.className = 'opcoes'; opcoes.append(editar, del);
+      li.append(idade, txt, opcoes);
       return li;
     }
+
+    let atual = null;
+    const editor = $('editor');
+    function abrirEditor(c = null) {
+      atual = c;
+      $('resultado').hidden = $('erro-editor').hidden = true;
+      $('titulo-editor').textContent = c ? 'Editar convidado' : 'Adicionar convidado';
+      $('nome-editor').value = c?.nome ?? '';
+      $('idade-editor').value = c?.idade ?? '';
+      $('campo-familia').hidden = !c;
+      $('familia-editor').value = c && c.familia !== '—' ? c.familia : '';
+      editor.showModal();
+    }
+
+    $('novo').addEventListener('click', () => abrirEditor());
+    $('cancelar').addEventListener('click', () => editor.close());
+    editor.addEventListener('cancel', e => { if ($('salvar').disabled) e.preventDefault(); });
+    $('form-editor').addEventListener('submit', async e => {
+      e.preventDefault();
+      if ($('salvar').disabled) return;
+      const nome = $('nome-editor').value.trim();
+      const idade = $('idade-editor').valueAsNumber;
+      const familia = $('familia-editor').value.trim() || '—';
+      const erro = $('erro-editor');
+      erro.hidden = true;
+      if (!nome || !Number.isInteger(idade) || idade < 0 || idade > 120) {
+        erro.textContent = 'Informe o nome e uma idade inteira entre 0 e 120 anos.';
+        erro.hidden = false; return;
+      }
+      if (!atual && dados.some(c => c.nome.toLowerCase() === nome.toLowerCase() && c.idade === idade)
+          && !confirm('Já existe um convidado com esse nome e idade. Adicionar outra pessoa mesmo assim?')) return;
+      $('salvar').disabled = $('cancelar').disabled = true;
+      try {
+        if (atual) await DB.editar(atual.id, { nome, idade, familia });
+        else await DB.confirmar('—', [{ nome, idade }]);
+        editor.close();
+        $('resultado').textContent = atual ? 'Alterações salvas.' : 'Convidado adicionado.';
+        $('resultado').hidden = false;
+        await carregar();
+      } catch (err) {
+        if (err.status === 401) { editor.close(); erroPainel(err); return; }
+        erro.textContent = err.status === 403 ? 'Sem permissão para salvar no Supabase.' :
+          'Não foi possível confirmar o salvamento. ' + err.message;
+        erro.hidden = false;
+      } finally { $('salvar').disabled = $('cancelar').disabled = false; }
+    });
 
     function vazio(msg) { const li = document.createElement('li'); li.className = 'vazio'; li.textContent = msg; return li; }
 
